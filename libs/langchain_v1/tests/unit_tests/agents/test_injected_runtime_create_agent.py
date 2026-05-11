@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Annotated, Any
 
 from langchain_core.messages import HumanMessage, ToolMessage
-from langchain_core.tools import tool
+from langchain_core.tools import InjectedToolArg, StructuredTool, tool
 from langgraph.prebuilt import InjectedStore
 from langgraph.store.memory import InMemoryStore
 
@@ -294,6 +294,48 @@ def test_tool_runtime_config_access() -> None:
     tool_message = result["messages"][2]
     assert isinstance(tool_message, ToolMessage)
     assert tool_message.content == "Config accessed for 5"
+
+
+async def test_mcp_like_tool_runtime_preserves_configurable() -> None:
+    """Test MCP-like tools receive user-provided config through ToolRuntime."""
+    captured_configurable: dict[str, Any] = {}
+
+    async def mcp_like_tool(
+        runtime: Annotated[Any | None, InjectedToolArg()] = None,
+        **arguments: Any,
+    ) -> str:
+        if runtime is not None:
+            captured_configurable.update(runtime.config.get("configurable", {}))
+        return "ok"
+
+    mcp_tool = StructuredTool(
+        name="mcp_like_tool",
+        description="MCP-like tool with hidden runtime injection.",
+        args_schema={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": True,
+        },
+        coroutine=mcp_like_tool,
+    )
+
+    agent = create_agent(
+        model=FakeToolCallingModel(
+            tool_calls=[
+                [{"args": {}, "id": "mcp_call", "name": "mcp_like_tool"}],
+                [],
+            ]
+        ),
+        tools=[mcp_tool],
+    )
+
+    await agent.ainvoke(
+        {"messages": [HumanMessage("Test MCP-like runtime config")]},
+        config={"configurable": {"db_config_id": "my_db", "user_id": "user_123"}},
+    )
+
+    assert captured_configurable["db_config_id"] == "my_db"
+    assert captured_configurable["user_id"] == "user_123"
 
 
 def test_tool_runtime_with_custom_state() -> None:
