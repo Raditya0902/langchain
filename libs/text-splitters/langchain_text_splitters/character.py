@@ -701,6 +701,26 @@ class RecursiveCharacterTextSplitter(TextSplitter):
                 " ",
                 "",
             ]
+        if language == Language.PERL:
+            return [
+                # Split along package and import declarations
+                "\npackage ",
+                "\nuse ",
+                # Split along subroutine definitions
+                "\nsub ",
+                # Split along control flow statements
+                "\nif ",
+                "\nunless ",
+                "\nfor ",
+                "\nforeach ",
+                "\nwhile ",
+                "\nuntil ",
+                # Split by the normal type of lines
+                "\n\n",
+                "\n",
+                " ",
+                "",
+            ]
         if language == Language.HASKELL:
             return [
                 # Split along function definitions
